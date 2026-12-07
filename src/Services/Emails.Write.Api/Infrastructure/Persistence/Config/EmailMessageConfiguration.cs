@@ -14,6 +14,7 @@ public sealed class EmailMessageConfiguration : IEntityTypeConfiguration<EmailMe
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ScheduledAt).HasColumnName("scheduled_at").IsRequired();
+        builder.Property(x => x.NextAttemptAt).HasColumnName("next_attempt_at").IsRequired();
         builder.Property(x => x.Status).HasColumnName("status").HasConversion<short>().IsRequired();
         builder.Property(x => x.Attempts).HasColumnName("attempts").IsRequired();
         builder.Property(x => x.LastError).HasColumnName("last_error");
@@ -40,5 +41,11 @@ public sealed class EmailMessageConfiguration : IEntityTypeConfiguration<EmailMe
                 .HasMaxLength(DomainConstValues.EMAIL_BODY_MAX_LENGTH)
                 .IsRequired();
         });
+
+        builder.HasIndex(x => x.NextAttemptAt)
+            .HasDatabaseName("ix_email_messages_ready")
+            .HasFilter("status IN (0, 1)");
+
+        builder.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_email_messages_created_at");
     }
 }

@@ -49,7 +49,8 @@ public sealed class EmailDispatcher(
 
             await ProcessBatchAsync(batch, ct);
 
-            if (batch.Count < _o.BatchSize) return;  // хвост — больше нечего брать
+            if (batch.Count < _o.BatchSize)
+                return;  // хвост — больше нечего брать
         }
     }
 
