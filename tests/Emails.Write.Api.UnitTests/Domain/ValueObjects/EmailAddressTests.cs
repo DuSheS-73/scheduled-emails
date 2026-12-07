@@ -30,16 +30,14 @@ public sealed class EmailAddressTests
     [InlineData("user@exa mple.com")]
     public void Create_WhenInvalid_ShouldThrowDomainException(string value)
     {
-        // Act
-        // Assert
+        // Act + Assert
         Assert.Throws<DomainException>(() => EmailAddress.Create(value));
     }
 
     [Fact]
     public void Create_WhenNull_ShouldThrowDomainException()
     {
-        // Act
-        // Assert
+        // Act + Assert
         Assert.Throws<DomainException>(() => EmailAddress.Create(null!));
     }
 
@@ -49,8 +47,7 @@ public sealed class EmailAddressTests
         // Arrange
         var value = new string('a', DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH) + "@example.com";
 
-        // Act
-        // Assert
+        // Act + Assert
         var ex = Assert.Throws<DomainException>(() => EmailAddress.Create(value));
 
         Assert.Equal(

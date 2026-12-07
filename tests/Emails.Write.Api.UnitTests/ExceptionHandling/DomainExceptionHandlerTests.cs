@@ -22,15 +22,16 @@ public sealed class DomainExceptionHandlerTests
             new DomainException("bad data"),
             CancellationToken.None);
 
+        // Assert
+        Assert.True(handled);
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+
         context.Response.Body.Position = 0;
 
         using var document = await JsonDocument.ParseAsync(context.Response.Body);
         var root = document.RootElement;
 
         // Assert
-        Assert.True(handled);
-        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
-
         Assert.Equal("Domain validation failed", GetProperty(root, "title").GetString());
         Assert.Equal("bad data", GetProperty(root, "detail").GetString());
         Assert.Equal(StatusCodes.Status400BadRequest, GetProperty(root, "status").GetInt32());

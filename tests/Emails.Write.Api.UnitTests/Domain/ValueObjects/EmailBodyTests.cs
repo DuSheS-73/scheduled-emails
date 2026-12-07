@@ -22,16 +22,14 @@ public sealed class EmailBodyTests
     [InlineData("   ")]
     public void Create_WhenEmptyOrWhitespace_ShouldThrowDomainException(string value)
     {
-        // Act
-        // Assert
+        // Act + Assert
         Assert.Throws<DomainException>(() => EmailBody.Create(value));
     }
 
     [Fact]
     public void Create_WhenNull_ShouldThrowDomainException()
     {
-        // Act
-        // Assert
+        // Act + Assert
         Assert.Throws<DomainException>(() => EmailBody.Create(null!));
     }
 
@@ -41,8 +39,7 @@ public sealed class EmailBodyTests
         // Arrange
         var value = new string('x', DomainConstValues.EMAIL_BODY_MAX_LENGTH + 1);
 
-        // Act
-        // Assert
+        // Act + Assert
         var ex = Assert.Throws<DomainException>(() => EmailBody.Create(value));
 
         Assert.Equal(
