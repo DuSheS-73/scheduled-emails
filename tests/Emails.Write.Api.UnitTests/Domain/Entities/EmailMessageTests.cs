@@ -16,14 +16,17 @@ public sealed class EmailMessageTests
     [Fact]
     public void CreateScheduled_WithValidData_ShouldCreatePendingMessage()
     {
+        // Arrange
         var scheduledAt = Now.AddHours(1);
 
+        // Act
         var message = EmailMessage.CreateScheduled(
             ValidRecipient,
             ValidBody,
             scheduledAt,
             Now);
 
+        // Assert
         Assert.NotEqual(Guid.Empty, message.Id);
         Assert.Equal(ValidRecipient, message.Recipient);
         Assert.Equal(ValidBody, message.Body);
@@ -41,29 +44,36 @@ public sealed class EmailMessageTests
     [Fact]
     public void CreateScheduled_WhenScheduledAtEqualsNow_ShouldThrowDomainException()
     {
+        // Act
         var ex = Assert.Throws<DomainException>(() =>
             EmailMessage.CreateScheduled(ValidRecipient, ValidBody, Now, Now));
 
+        // Assert
         Assert.Equal("ScheduledAt must be in the future.", ex.Message);
     }
 
     [Fact]
     public void CreateScheduled_WhenScheduledAtIsInPast_ShouldThrowDomainException()
     {
+        // Act
         var ex = Assert.Throws<DomainException>(() =>
             EmailMessage.CreateScheduled(ValidRecipient, ValidBody, Now.AddSeconds(-1), Now));
 
+        // Assert
         Assert.Equal("ScheduledAt must be in the future.", ex.Message);
     }
 
     [Fact]
     public void CreateScheduled_WhenScheduledAtIsTooFarInFuture_ShouldThrowDomainException()
     {
+        // Arrange
         var scheduledAt = Now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS + 1);
 
+        // Act
         var ex = Assert.Throws<DomainException>(() =>
             EmailMessage.CreateScheduled(ValidRecipient, ValidBody, scheduledAt, Now));
 
+        // Assert
         Assert.Equal(
             $"ScheduledAt cannot be more than {DomainConstValues.EMAIL_MAX_FUTURE_DAYS} days ahead.",
             ex.Message);
@@ -72,14 +82,17 @@ public sealed class EmailMessageTests
     [Fact]
     public void CreateScheduled_WhenScheduledAtIsExactlyMaxFutureDays_ShouldNotThrow()
     {
+        // Arrange
         var scheduledAt = Now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS);
 
+        // Act
         var message = EmailMessage.CreateScheduled(
             ValidRecipient,
             ValidBody,
             scheduledAt,
             Now);
 
+        // Assert
         Assert.Equal(scheduledAt, message.ScheduledAt);
         Assert.Equal(scheduledAt, message.NextAttemptAt);
     }
