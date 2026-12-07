@@ -6,25 +6,24 @@ namespace Emails.Write.Api.Domain.ValueObjects;
 
 public sealed record EmailAddress : BaseValueObject
 {
-    public EmailAddress(string value)
-    {
-        Value = value.Trim().ToLowerInvariant();
-
-        CheckPolicies();
-    }
+    private EmailAddress(string value) => Value = value;
 
     public string Value { get; } = default!;
 
-    protected override void CheckPolicies()
+    public static EmailAddress Create(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(Value))
+        if (string.IsNullOrWhiteSpace(raw))
             throw new DomainException("Recipient email is required.");
 
-        if (Value.Length > DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
+        var trimmed = raw.Trim();
+
+        if (trimmed.Length > DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
             throw new DomainException($"Recipient email must be at most {DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH} characters.");
 
-        if (!DomainConstValues.EMAIL_ADDRESS_PATTERN.IsMatch(Value))
+        if (!DomainConstValues.EMAIL_ADDRESS_PATTERN.IsMatch(trimmed))
             throw new DomainException("Recipient email has invalid format.");
+
+        return new EmailAddress(trimmed.ToLowerInvariant());
     }
 
     public override string ToString() => Value;

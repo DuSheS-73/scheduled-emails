@@ -8,8 +8,8 @@ public sealed class ScheduleEmailHandler(IEmailMessageRepository repository, Tim
 {
     public async Task<ScheduleEmailResult> HandleAsync(ScheduleEmailCommand command, CancellationToken ct)
     {
-        var recipient = new EmailAddress(command.Recipient);
-        var body = new EmailBody(command.Body);
+        var recipient = EmailAddress.Create(command.Recipient);
+        var body = EmailBody.Create(command.Body);
 
         var message = EmailMessage.CreateScheduled(recipient, body, command.ScheduledAt, clock.GetUtcNow());
 

@@ -10,8 +10,8 @@ public sealed class EmailMessageTests
 {
     private static readonly DateTimeOffset Now = new(2026, 01, 01, 12, 00, 00, TimeSpan.Zero);
 
-    private static EmailAddress ValidRecipient => new("user@example.com");
-    private static EmailBody ValidBody => new("Hello");
+    private static EmailAddress ValidRecipient => EmailAddress.Create("user@example.com");
+    private static EmailBody ValidBody => EmailBody.Create("Hello");
 
     [Fact]
     public void CreateScheduled_WithValidData_ShouldCreatePendingMessage()

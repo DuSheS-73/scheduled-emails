@@ -6,22 +6,21 @@ namespace Emails.Write.Api.Domain.ValueObjects;
 
 public sealed record EmailBody : BaseValueObject
 {
-    public EmailBody(string value)
-    {
-        Value = value.Trim();
-
-        CheckPolicies();
-    }
+    private EmailBody(string value) => Value = value;
 
     public string Value { get; } = default!;
 
-    protected override void CheckPolicies()
+    public static EmailBody Create(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(Value))
+        if (string.IsNullOrWhiteSpace(raw))
             throw new DomainException("Body is required.");
 
-        if (Value.Length > DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
+        var trimmed = raw.Trim();
+
+        if (trimmed.Length > DomainConstValues.EMAIL_BODY_MAX_LENGTH)
             throw new DomainException($"Body must be at most {DomainConstValues.EMAIL_BODY_MAX_LENGTH} characters.");
+
+        return new EmailBody(trimmed);
     }
 
     public override string ToString() => Value;

@@ -7,10 +7,10 @@ namespace Emails.Write.Api.UnitTests.Domain.ValueObjects;
 public sealed class EmailBodyTests
 {
     [Fact]
-    public void Constructor_ShouldTrimBody()
+    public void Create_ShouldTrimBody()
     {
         // Act
-        var body = new EmailBody("  Hello world  ");
+        var body = EmailBody.Create("  Hello world  ");
 
         // Assert
         Assert.Equal("Hello world", body.Value);
@@ -20,30 +20,30 @@ public sealed class EmailBodyTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Constructor_WhenEmptyOrWhitespace_ShouldThrowDomainException(string value)
+    public void Create_WhenEmptyOrWhitespace_ShouldThrowDomainException(string value)
     {
         // Act
         // Assert
-        Assert.Throws<DomainException>(() => new EmailBody(value));
+        Assert.Throws<DomainException>(() => EmailBody.Create(value));
     }
 
     [Fact]
-    public void Constructor_WhenNull_ShouldThrowDomainException()
+    public void Create_WhenNull_ShouldThrowDomainException()
     {
         // Act
         // Assert
-        Assert.Throws<DomainException>(() => new EmailBody(null!));
+        Assert.Throws<DomainException>(() => EmailBody.Create(null!));
     }
 
     [Fact]
-    public void Constructor_WhenBodyLongerThanMaxLength_ShouldThrowDomainException()
+    public void Create_WhenBodyLongerThanMaxLength_ShouldThrowDomainException()
     {
         // Arrange
         var value = new string('x', DomainConstValues.EMAIL_BODY_MAX_LENGTH + 1);
 
         // Act
         // Assert
-        var ex = Assert.Throws<DomainException>(() => new EmailBody(value));
+        var ex = Assert.Throws<DomainException>(() => EmailBody.Create(value));
 
         Assert.Equal(
             $"Body must be at most {DomainConstValues.EMAIL_BODY_MAX_LENGTH} characters.",
@@ -51,13 +51,13 @@ public sealed class EmailBodyTests
     }
 
     [Fact]
-    public void Constructor_WhenExactlyMaxLength_ShouldNotThrow()
+    public void Create_WhenExactlyMaxLength_ShouldNotThrow()
     {
         // Arrange
         var value = new string('x', DomainConstValues.EMAIL_BODY_MAX_LENGTH);
 
         // Act
-        var body = new EmailBody(value);
+        var body = EmailBody.Create(value);
 
         // Assert
         Assert.Equal(DomainConstValues.EMAIL_BODY_MAX_LENGTH, body.Value.Length);

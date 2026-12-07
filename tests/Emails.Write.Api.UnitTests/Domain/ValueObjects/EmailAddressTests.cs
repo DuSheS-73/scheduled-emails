@@ -9,10 +9,10 @@ public sealed class EmailAddressTests
     [Theory]
     [InlineData(" User@Example.COM ", "user@example.com")]
     [InlineData("USER+tag@Sub.Example.com", "user+tag@sub.example.com")]
-    public void Constructor_ShouldTrimAndLowercase(string input, string expected)
+    public void Create_ShouldTrimAndLowercase(string input, string expected)
     {
         // Act
-        var email = new EmailAddress(input);
+        var email = EmailAddress.Create(input);
 
         // Assert
         Assert.Equal(expected, email.Value);
@@ -28,30 +28,30 @@ public sealed class EmailAddressTests
     [InlineData("user@example")]
     [InlineData("user name@example.com")]
     [InlineData("user@exa mple.com")]
-    public void Constructor_WhenInvalid_ShouldThrowDomainException(string value)
+    public void Create_WhenInvalid_ShouldThrowDomainException(string value)
     {
         // Act
         // Assert
-        Assert.Throws<DomainException>(() => new EmailAddress(value));
+        Assert.Throws<DomainException>(() => EmailAddress.Create(value));
     }
 
     [Fact]
-    public void Constructor_WhenNull_ShouldThrowDomainException()
+    public void Create_WhenNull_ShouldThrowDomainException()
     {
         // Act
         // Assert
-        Assert.Throws<DomainException>(() => new EmailAddress(null!));
+        Assert.Throws<DomainException>(() => EmailAddress.Create(null!));
     }
 
     [Fact]
-    public void Constructor_WhenTooLong_ShouldThrowDomainException()
+    public void Create_WhenTooLong_ShouldThrowDomainException()
     {
         // Arrange
         var value = new string('a', DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH) + "@example.com";
 
         // Act
         // Assert
-        var ex = Assert.Throws<DomainException>(() => new EmailAddress(value));
+        var ex = Assert.Throws<DomainException>(() => EmailAddress.Create(value));
 
         Assert.Equal(
             $"Recipient email must be at most {DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH} characters.",
@@ -59,14 +59,14 @@ public sealed class EmailAddressTests
     }
 
     [Fact]
-    public void Constructor_WhenExactlyMaxLength_ShouldNotThrow()
+    public void Create_WhenExactlyMaxLength_ShouldNotThrow()
     {
         // Arrange
         const string suffix = "@example.com";
         var value = new string('a', DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH - suffix.Length) + suffix;
 
         // Act
-        var email = new EmailAddress(value);
+        var email = EmailAddress.Create(value);
 
         // Assert
         Assert.Equal(value, email.Value);
