@@ -9,5 +9,7 @@
     <Project Path="src/Services/Emails.Sender.Worker/Emails.Sender.Worker.csproj" Id="c114f7a3-e26d-451d-8a4d-8146b3fffc00" />
     <Project Path="src/Services/Emails.Write.Api/Emails.Write.Api.csproj" Id="7cdff796-477f-4b6f-9162-8527aa014136" />
   </Folder>
-  <Folder Name="/tests/" />
+  <Folder Name="/tests/">
+    <Project Path="tests/Emails.Write.Api.UnitTests/Emails.Write.Api.UnitTests.csproj" Id="7b875c8f-6cee-4b08-b80a-8f73411fe3a5" />
+  </Folder>
 </Solution>
