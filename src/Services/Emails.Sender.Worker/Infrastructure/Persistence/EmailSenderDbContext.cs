@@ -3,10 +3,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Emails.Sender.Worker.Infrastructure.Persistence;
 
-internal class EmailSenderDbContext(DbContextOptions<EmailSenderDbContext> options) : PostgreSqlDbContext(options)
+public sealed class EmailSenderDbContext(DbContextOptions<EmailSenderDbContext> options) : PostgreSqlDbContext(options)
 {
-    //public DbSet<EmailMessage> EmailMessages => Set<EmailMessage>();
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
