@@ -4,14 +4,14 @@ using Emails.Write.Api.Domain.ValueObjects;
 
 namespace Emails.Write.Api.UseCases.ScheduleEmail;
 
-public sealed class ScheduleEmailHandler(IEmailMessageRepository repository)
+public sealed class ScheduleEmailHandler(IEmailMessageRepository repository, TimeProvider clock)
 {
     public async Task<ScheduleEmailResult> HandleAsync(ScheduleEmailCommand command, CancellationToken ct)
     {
         var recipient = new EmailAddress(command.Recipient);
         var body = new EmailBody(command.Body);
 
-        var message = EmailMessage.CreateScheduled(recipient, body, command.ScheduledAt);
+        var message = EmailMessage.CreateScheduled(recipient, body, command.ScheduledAt, clock.GetUtcNow());
 
         await repository.AddAsync(message, ct);
         await repository.SaveChangesAsync(ct);

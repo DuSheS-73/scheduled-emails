@@ -26,10 +26,8 @@ public sealed class EmailMessage : BaseEntity
     // Используется как concurrency token (Npgsql xmin)
     public uint Version { get; private set; }
 
-    public static EmailMessage CreateScheduled(EmailAddress recipient, EmailBody body, DateTimeOffset scheduledAt)
+    public static EmailMessage CreateScheduled(EmailAddress recipient, EmailBody body, DateTimeOffset scheduledAt, DateTimeOffset now)
     {
-        var now = DateTimeOffset.UtcNow;
-
         if (scheduledAt <= now)
             throw new DomainException("ScheduledAt must be in the future.");
 

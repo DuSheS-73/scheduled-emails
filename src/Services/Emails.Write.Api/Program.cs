@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddSingleton(TimeProvider.System);
+
 builder.Services.AddDbContext<EmailWriteDbContext>(opt =>
     opt.UseNpgsql(
         builder.Configuration.GetConnectionString("Postgres"),
