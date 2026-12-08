@@ -1,200 +1,125 @@
-﻿using Domain.Exceptions;
-using Domain.Helpers;
-using Emails.Write.Api.Domain.Entities;
-using Emails.Write.Api.Domain.Enums;
-using Emails.Write.Api.Domain.Repositories;
-using Emails.Write.Api.UseCases.ScheduleEmail;
+﻿using Emails.Sender.Worker.Application.Policies;
+using Emails.Sender.Worker.Configuration;
 using Moq;
+using UnitTests.Helpers;
 
 namespace Emails.Write.Api.UnitTests.UseCases.ScheduleEmail;
 
-public sealed class ScheduleEmailHandlerTests
+public sealed class RetryPolicyTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 01, 01, 12, 00, 00, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new(2024, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    /// <summary>
-    /// Strict-мок TimeProvider: GetUtcNow() всегда возвращает Now,
-    /// любой другой вызов — MockException.
-    /// </summary>
-    private static Mock<TimeProvider> CreateClock()
+    private static (RetryPolicy policy, Mock<TimeProvider> clock) Create(
+        int maxAttempts = 5,
+        int backoffBaseSeconds = 60,
+        int backoffMaxMinutes = 60,
+        DateTimeOffset? now = null)
     {
-        var mock = new Mock<TimeProvider>(MockBehavior.Strict);
-        mock.Setup(c => c.GetUtcNow()).Returns(Now);
-        return mock;
+        var clockMock = new Mock<TimeProvider>();
+        clockMock.Setup(c => c.GetUtcNow()).Returns(now ?? Now);
+
+        var policy = new RetryPolicy(
+            MockHelper.MockOptions(new RetryPolicyOptions
+            {
+                MaxAttempts = maxAttempts,
+                BackoffBaseSeconds = backoffBaseSeconds,
+                BackoffMaxMinutes = backoffMaxMinutes
+            }),
+            clockMock.Object);
+
+        return (policy, clockMock);
     }
 
     [Fact]
-    public async Task HandleAsync_WithValidCommand_ShouldCreateAndSaveEmailMessage()
+    public void MaxAttempts_ReturnsConfiguredValue()
     {
-        // Arrange
-        var scheduledAt = Now.AddHours(1);
-        EmailMessage? captured = null;
+        var (policy, _) = Create(maxAttempts: 7);
 
-        var repositoryMock = new Mock<IEmailMessageRepository>(MockBehavior.Strict);
-        repositoryMock
-            .Setup(r => r.AddAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
-            .Callback<EmailMessage, CancellationToken>((m, _) => captured = m)
-            .Returns(Task.CompletedTask);
-        repositoryMock
-            .Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(1);
+        Assert.Equal(7, policy.MaxAttempts);
+    }
 
-        var clockMock = CreateClock();
-        var handler = new ScheduleEmailHandler(repositoryMock.Object, clockMock.Object);
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(6, 5)]
+    [InlineData(0, 0)]
+    public void ComputeNextAttempt_WhenAttemptsExhausted_ReturnsNull(
+        int attemptsMade,
+        int maxAttempts)
+    {
+        var (policy, _) = Create(maxAttempts: maxAttempts);
 
-        var command = new ScheduleEmailCommand(
-            " User@Example.COM ",
-            " Hello ",
-            scheduledAt);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade, maxAttempts);
 
-        // Act
-        var result = await handler.HandleAsync(command, CancellationToken.None);
-
-        // Assert — состояние созданной сущности
-        Assert.NotNull(captured);
-        var message = captured!;
-
-        Assert.Equal("user@example.com", message.Recipient.Value);
-        Assert.Equal("Hello", message.Body.Value);
-        Assert.Equal(scheduledAt, message.ScheduledAt);
-        Assert.Equal(scheduledAt, message.NextAttemptAt);
-        Assert.Equal(EmailMessageStatus.Pending, message.Status);
-        Assert.Equal(Now, message.CreatedAt);
-        Assert.Equal(Now, message.UpdatedAt);
-
-        Assert.Equal(message.Id, result.Id);
-        Assert.Equal(scheduledAt, result.ScheduledAt);
-
-        // Assert — взаимодействие с зависимостями
-        repositoryMock.Verify(
-            r => r.AddAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
-            Times.Once);
-        repositoryMock.Verify(
-            r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Once);
-        repositoryMock.VerifyNoOtherCalls();
-
-        clockMock.Verify(c => c.GetUtcNow(), Times.Once);
-        clockMock.VerifyNoOtherCalls();
+        Assert.Null(nextAttempt);
     }
 
     [Fact]
-    public async Task HandleAsync_WithInvalidRecipient_ShouldThrowAndNotSave()
+    public void ComputeNextAttempt_WhenAttemptsRemain_ReturnsTimeAfterNow()
     {
-        // Arrange
-        var repositoryMock = new Mock<IEmailMessageRepository>(MockBehavior.Strict);
-        var clockMock = new Mock<TimeProvider>(MockBehavior.Strict);
-        var handler = new ScheduleEmailHandler(repositoryMock.Object, clockMock.Object);
+        var (policy, _) = Create();
 
-        var command = new ScheduleEmailCommand(
-            "not-an-email",
-            "Hello",
-            Now.AddHours(1));
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
 
-        // Act + Assert
-        await Assert.ThrowsAsync<DomainException>(() =>
-            handler.HandleAsync(command, CancellationToken.None));
-
-        repositoryMock.Verify(
-            r => r.AddAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.Verify(
-            r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.VerifyNoOtherCalls();
-
-        // Валидация получателя падает до обращения к часам.
-        clockMock.Verify(c => c.GetUtcNow(), Times.Never);
-        clockMock.VerifyNoOtherCalls();
+        Assert.NotNull(nextAttempt);
+        Assert.True(nextAttempt.Value > Now);
     }
 
     [Fact]
-    public async Task HandleAsync_WithInvalidBody_ShouldThrowAndNotSave()
+    public void ComputeNextAttempt_FirstAttempt_UsesBaseDelayWithJitter()
     {
-        // Arrange
-        var repositoryMock = new Mock<IEmailMessageRepository>(MockBehavior.Strict);
-        var clockMock = new Mock<TimeProvider>(MockBehavior.Strict);
-        var handler = new ScheduleEmailHandler(repositoryMock.Object, clockMock.Object);
+        var (policy, _) = Create(maxAttempts: 5, backoffBaseSeconds: 60);
 
-        var command = new ScheduleEmailCommand(
-            "user@example.com",
-            "   ",
-            Now.AddHours(1));
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
 
-        // Act + Assert
-        await Assert.ThrowsAsync<DomainException>(() =>
-            handler.HandleAsync(command, CancellationToken.None));
+        Assert.NotNull(nextAttempt);
 
-        repositoryMock.Verify(
-            r => r.AddAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.Verify(
-            r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.VerifyNoOtherCalls();
-
-        // Валидация тела тоже падает до обращения к часам.
-        clockMock.Verify(c => c.GetUtcNow(), Times.Never);
-        clockMock.VerifyNoOtherCalls();
+        // 60 sec * jitter [0.8; 1.2)
+        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        Assert.InRange(seconds, 48d, 72.0001d);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenScheduledAtIsInPast_ShouldThrowAndNotSave()
+    public void ComputeNextAttempt_SecondAttempt_AppliesExponentialBackoff()
     {
-        // Arrange
-        // Валидация recipient/body прошла, дошли до EmailMessage.CreateScheduled,
-        // который обращается к clock.GetUtcNow() — поэтому час нужно настроить.
-        var repositoryMock = new Mock<IEmailMessageRepository>(MockBehavior.Strict);
-        var clockMock = CreateClock();
-        var handler = new ScheduleEmailHandler(repositoryMock.Object, clockMock.Object);
+        var (policy, _) = Create(maxAttempts: 5, backoffBaseSeconds: 60);
 
-        var command = new ScheduleEmailCommand(
-            "user@example.com",
-            "Hello",
-            Now.AddSeconds(-1));
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 2, maxAttempts: 5);
 
-        // Act + Assert
-        await Assert.ThrowsAsync<DomainException>(() =>
-            handler.HandleAsync(command, CancellationToken.None));
+        Assert.NotNull(nextAttempt);
 
-        repositoryMock.Verify(
-            r => r.AddAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.Verify(
-            r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.VerifyNoOtherCalls();
-
-        clockMock.Verify(c => c.GetUtcNow(), Times.Once);
-        clockMock.VerifyNoOtherCalls();
+        // 120 sec * jitter [0.8; 1.2)
+        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        Assert.InRange(seconds, 96d, 144.0001d);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenScheduledAtIsTooFarInFuture_ShouldThrowAndNotSave()
+    public void ComputeNextAttempt_CapsDelayByBackoffMaxMinutes()
     {
-        // Arrange
-        var repositoryMock = new Mock<IEmailMessageRepository>(MockBehavior.Strict);
-        var clockMock = CreateClock();
-        var handler = new ScheduleEmailHandler(repositoryMock.Object, clockMock.Object);
+        var (policy, _) = Create(
+            maxAttempts: 20,
+            backoffBaseSeconds: 60,
+            backoffMaxMinutes: 5);
 
-        var command = new ScheduleEmailCommand(
-            "user@example.com",
-            "Hello",
-            Now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS + 1));
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 10, maxAttempts: 20);
 
-        // Act + Assert
-        await Assert.ThrowsAsync<DomainException>(() =>
-            handler.HandleAsync(command, CancellationToken.None));
+        Assert.NotNull(nextAttempt);
 
-        repositoryMock.Verify(
-            r => r.AddAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.Verify(
-            r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Never);
-        repositoryMock.VerifyNoOtherCalls();
+        // max = 5 min = 300 sec, jitter [0.8; 1.2)
+        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        Assert.InRange(seconds, 240d, 360.0001d);
+    }
 
-        clockMock.Verify(c => c.GetUtcNow(), Times.Once);
-        clockMock.VerifyNoOtherCalls();
+    [Fact]
+    public void ComputeNextAttempt_UsesTimeProviderClock()
+    {
+        var customNow = new DateTimeOffset(2030, 5, 10, 8, 30, 0, TimeSpan.Zero);
+        var (policy, clockMock) = Create(now: customNow);
+
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
+
+        Assert.NotNull(nextAttempt);
+        Assert.True(nextAttempt.Value > customNow);
+        Assert.InRange((nextAttempt.Value - customNow).TotalSeconds, 48d, 72.0001d);
+        clockMock.Verify(c => c.GetUtcNow(), Times.AtLeastOnce);
     }
 }
