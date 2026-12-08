@@ -3,6 +3,7 @@ using Emails.Sender.Worker.Application.Services;
 using Emails.Sender.Worker.Configuration;
 using Emails.Sender.Worker.Contracts;
 using Emails.Sender.Worker.Domain.Repositories;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using UnitTests.Helpers;
@@ -32,22 +33,21 @@ public sealed class EmailDispatcherTests
     [Fact]
     public async Task ExecuteAsync_WhenNoEmails_DoesNotOpenSmtpSession()
     {
-        var claims = 0;
+        var claimCount = new AsyncCounter(1);
 
         var repoMock = new Mock<IEmailMessageRepository>();
         repoMock
             .Setup(r => r.ClaimBatchAsync(
                 It.IsAny<int>(), It.IsAny<string>(), It.IsAny<TimeSpan>(),
                 It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .Callback<int, string, TimeSpan, DateTimeOffset, CancellationToken>(
-                (_, _, _, _, _) => Interlocked.Increment(ref claims))
+            .Callback(() => claimCount.Increment())
             .ReturnsAsync(Array.Empty<ClaimedEmail>());
 
         var senderMock = new Mock<IEmailSenderService>();
 
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher, () => Volatile.Read(ref claims) >= 1);
+        await RunAsync(dispatcher, claimCount.WaitAsync());
 
         senderMock.Verify(
             s => s.OpenSessionAsync(It.IsAny<CancellationToken>()),
@@ -60,18 +60,18 @@ public sealed class EmailDispatcherTests
         var first = CreateEmail("first@example.com");
         var second = CreateEmail("second@example.com");
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { first, second });
+        var markedSent = new AsyncCounter(2);
 
-        var repoMock = CreateRepoMock(batches);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { first, second }),
+            markSentCounter: markedSent);
+
         var sessionMock = CreateSessionMock();
         var senderMock = CreateSenderMock(sessionMock);
 
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher,
-            () => sessionMock.Invocations
-                .Count(i => i.Method.Name == nameof(IEmailSendSession.SendAsync)) >= 2);
+        await RunAsync(dispatcher, markedSent.WaitAsync());
 
         repoMock.Verify(r => r.MarkSentAsync(
             first.Id, It.IsAny<string>(), Now, It.IsAny<CancellationToken>()), Times.Once);
@@ -90,23 +90,16 @@ public sealed class EmailDispatcherTests
         var first = CreateEmail("first@example.com");
         var second = CreateEmail("second@example.com");
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { first, second });
+        var markedSent = new AsyncCounter(2);
 
-        var repoMock = CreateRepoMock(batches);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { first, second }),
+            markSentCounter: markedSent);
         var senderMock = CreateSenderMock(CreateSessionMock());
 
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        int markedSent = 0;
-        repoMock
-            .Setup(r => r.MarkSentAsync(
-                It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
-                It.IsAny<CancellationToken>()))
-            .Callback(() => Interlocked.Increment(ref markedSent))
-            .Returns(Task.CompletedTask);
-
-        await RunUntilAsync(dispatcher, () => Volatile.Read(ref markedSent) >= 2);
+        await RunAsync(dispatcher, markedSent.WaitAsync());
 
         repoMock.Verify(r => r.ClaimBatchAsync(
             It.IsAny<int>(), It.IsAny<string>(), It.IsAny<TimeSpan>(),
@@ -117,11 +110,13 @@ public sealed class EmailDispatcherTests
     [Fact]
     public async Task ExecuteAsync_RespectsMaxBatchesPerCycle()
     {
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { CreateEmail("first@example.com") });
-        batches.Enqueue(new[] { CreateEmail("second@example.com") });
+        var markedSent = new AsyncCounter(2);
 
-        var repoMock = CreateRepoMock(batches);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { CreateEmail("first@example.com") },
+                    new[] { CreateEmail("second@example.com") }),
+            markSentCounter: markedSent);
+
         var senderMock = CreateSenderMock(CreateSessionMock());
 
         var dispatcher = CreateDispatcher(
@@ -135,9 +130,7 @@ public sealed class EmailDispatcherTests
                 LeaseDurationMinutes = 5
             });
 
-        await RunUntilAsync(dispatcher,
-            () => repoMock.Invocations
-                .Count(i => i.Method.Name == nameof(IEmailMessageRepository.MarkSentAsync)) >= 2);
+        await RunAsync(dispatcher, markedSent.WaitAsync());
 
         repoMock.Verify(r => r.ClaimBatchAsync(
             It.IsAny<int>(), It.IsAny<string>(), It.IsAny<TimeSpan>(),
@@ -151,11 +144,13 @@ public sealed class EmailDispatcherTests
         var first = CreateEmail("first@example.com");
         var second = CreateEmail("second@example.com");
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { first, second });
+        var markFailed = new AsyncCounter(2);
+        var failedCalls = new List<MarkFailedCapture>();
 
-        var repoMock = CreateRepoMock(batches);
-        var failedCalls = CaptureFailedCalls(repoMock);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { first, second }),
+            markFailedCounter: markFailed,
+            failedCalls: failedCalls);
 
         var senderMock = new Mock<IEmailSenderService>();
         senderMock
@@ -164,7 +159,7 @@ public sealed class EmailDispatcherTests
 
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher, () => failedCalls.Count >= 2);
+        await RunAsync(dispatcher, markFailed.WaitAsync());
 
         Assert.Equal(2, failedCalls.Count);
         Assert.Contains(failedCalls, f => f.Id == first.Id);
@@ -184,21 +179,25 @@ public sealed class EmailDispatcherTests
         var bad = CreateEmail("bad@example.com");
         var good = CreateEmail("good@example.com");
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { bad, good });
+        var markedSent = new AsyncCounter(1);
+        var markedFailed = new AsyncCounter(1);
+        var failedCalls = new List<MarkFailedCapture>();
 
-        var repoMock = CreateRepoMock(batches);
-        var failedCalls = CaptureFailedCalls(repoMock);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { bad, good }),
+            markSentCounter: markedSent,
+            markFailedCounter: markedFailed,
+            failedCalls: failedCalls);
 
         var sessionMock = new Mock<IEmailSendSession>();
 
-        // Сначала общий — успешная отправка.
+        // Общий успех — по умолчанию.
         sessionMock
             .Setup(s => s.SendAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        // Затем специфичный — падающая отправка именно для bad@example.com.
+        // Специфичный — падающая отправка именно для bad@example.com.
         sessionMock
             .Setup(s => s.SendAsync(
                 "bad@example.com", It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -211,10 +210,9 @@ public sealed class EmailDispatcherTests
         var senderMock = CreateSenderMock(sessionMock);
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher,
-            () => failedCalls.Count >= 1
-                  && repoMock.Invocations.Count(
-                        i => i.Method.Name == nameof(IEmailMessageRepository.MarkSentAsync)) >= 1);
+        await RunAsync(dispatcher, Task.WhenAll(
+            markedFailed.WaitAsync(),
+            markedSent.WaitAsync()));
 
         var failed = Assert.Single(failedCalls);
         Assert.Equal(bad.Id, failed.Id);
@@ -236,11 +234,13 @@ public sealed class EmailDispatcherTests
     {
         var message = CreateEmail("last@example.com", attemptsMade: 5);
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { message });
+        var markedFailed = new AsyncCounter(1);
+        var failedCalls = new List<MarkFailedCapture>();
 
-        var repoMock = CreateRepoMock(batches);
-        var failedCalls = CaptureFailedCalls(repoMock);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { message }),
+            markFailedCounter: markedFailed,
+            failedCalls: failedCalls);
 
         var sessionMock = new Mock<IEmailSendSession>();
         sessionMock
@@ -252,10 +252,9 @@ public sealed class EmailDispatcherTests
             .Returns(ValueTask.CompletedTask);
 
         var senderMock = CreateSenderMock(sessionMock);
-
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher, () => failedCalls.Count >= 1);
+        await RunAsync(dispatcher, markedFailed.WaitAsync());
 
         var failed = Assert.Single(failedCalls);
         Assert.Equal(message.Id, failed.Id);
@@ -277,12 +276,13 @@ public sealed class EmailDispatcherTests
     public async Task ExecuteAsync_TruncatesLongErrorMessageTo2000Characters()
     {
         var longError = new string('x', 2500);
+        var markedFailed = new AsyncCounter(1);
+        var failedCalls = new List<MarkFailedCapture>();
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { CreateEmail() });
-
-        var repoMock = CreateRepoMock(batches);
-        var failedCalls = CaptureFailedCalls(repoMock);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { CreateEmail() }),
+            markFailedCounter: markedFailed,
+            failedCalls: failedCalls);
 
         var sessionMock = new Mock<IEmailSendSession>();
         sessionMock
@@ -296,7 +296,7 @@ public sealed class EmailDispatcherTests
         var senderMock = CreateSenderMock(sessionMock);
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher, () => failedCalls.Count >= 1);
+        await RunAsync(dispatcher, markedFailed.WaitAsync());
 
         var failed = Assert.Single(failedCalls);
         Assert.Equal(2000, failed.Error.Length);
@@ -309,24 +309,28 @@ public sealed class EmailDispatcherTests
         var first = CreateEmail("first@example.com");
         var second = CreateEmail("second@example.com");
 
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { first, second });
+        var sendCount = new AsyncCounter(2);
+        var markedSent = new AsyncCounter(1); // только второй MarkSent доходит до успеха
 
-        var repoMock = CreateRepoMock(batches);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { first, second }),
+            markSentCounter: markedSent);
+
+        // Переопределяем для first: MarkSent падает.
         repoMock
             .Setup(r => r.MarkSentAsync(
                 first.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("MarkSent failed"));
 
-        var sessionMock = CreateSessionMock();
+        var sessionMock = CreateSessionMock(sendCounter: sendCount);
         var senderMock = CreateSenderMock(sessionMock);
 
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher,
-            () => sessionMock.Invocations
-                .Count(i => i.Method.Name == nameof(IEmailSendSession.SendAsync)) >= 2);
+        await RunAsync(dispatcher, Task.WhenAll(
+            sendCount.WaitAsync(),
+            markedSent.WaitAsync()));
 
         sessionMock.Verify(s => s.SendAsync(
             first.Recipient, It.IsAny<string>(), It.IsAny<CancellationToken>()),
@@ -349,25 +353,31 @@ public sealed class EmailDispatcherTests
     [Fact]
     public async Task ExecuteAsync_DisposesSmtpSessionAfterBatch()
     {
-        var batches = new Queue<IReadOnlyList<ClaimedEmail>>();
-        batches.Enqueue(new[] { CreateEmail() });
+        var disposed = new AsyncCounter(1);
 
-        var repoMock = CreateRepoMock(batches);
+        var repoMock = CreateRepoMock(
+            QueueOf(new[] { CreateEmail() }));
+
         var sessionMock = CreateSessionMock();
-        var senderMock = CreateSenderMock(sessionMock);
+        sessionMock
+            .Setup(s => s.DisposeAsync())
+            .Callback(() => disposed.Increment())
+            .Returns(ValueTask.CompletedTask);
 
+        var senderMock = CreateSenderMock(sessionMock);
         var dispatcher = CreateDispatcher(repoMock, senderMock);
 
-        await RunUntilAsync(dispatcher,
-            () => sessionMock.Invocations
-                .Count(i => i.Method.Name == nameof(IEmailSendSession.SendAsync)) >= 1);
+        await RunAsync(dispatcher, disposed.WaitAsync());
 
         sessionMock.Verify(s => s.DisposeAsync(), Times.Once);
     }
 
     #region Helpers
 
-    private async Task RunUntilAsync(EmailDispatcher dispatcher, Func<bool> condition, TimeSpan? timeout = null)
+    private static async Task RunAsync(
+        EmailDispatcher dispatcher,
+        Task condition,
+        TimeSpan? timeout = null)
     {
         var limit = timeout ?? TimeSpan.FromSeconds(5);
         using var cts = new CancellationTokenSource(limit);
@@ -376,17 +386,13 @@ public sealed class EmailDispatcherTests
 
         try
         {
-            var startedAt = DateTime.UtcNow;
+            var delay = Task.Delay(Timeout.Infinite, cts.Token);
+            var winner = await Task.WhenAny(condition, delay);
 
-            while (!condition())
-            {
-                if (DateTime.UtcNow - startedAt > limit)
-                {
-                    throw new TimeoutException("Condition was not met in time.");
-                }
+            if (winner != condition)
+                throw new TimeoutException("Condition was not met in time.");
 
-                await Task.Delay(10);
-            }
+            await condition;
         }
         finally
         {
@@ -395,8 +401,27 @@ public sealed class EmailDispatcherTests
         }
     }
 
+    private static IServiceScopeFactory CreateScopeFactory(
+        Mock<IEmailMessageRepository> repoMock)
+    {
+        var scope = new Mock<IServiceScope>();
+        scope
+            .Setup(s => s.ServiceProvider.GetService(typeof(IEmailMessageRepository)))
+            .Returns(repoMock.Object);
+
+        var factory = new Mock<IServiceScopeFactory>();
+        factory
+            .Setup(f => f.CreateScope())
+            .Returns(scope.Object);
+
+        return factory.Object;
+    }
+
     private static Mock<IEmailMessageRepository> CreateRepoMock(
-        Queue<IReadOnlyList<ClaimedEmail>> batches)
+    Queue<IReadOnlyList<ClaimedEmail>> batches,
+    AsyncCounter? markSentCounter = null,
+    AsyncCounter? markFailedCounter = null,
+    List<MarkFailedCapture>? failedCalls = null)
     {
         var repoMock = new Mock<IEmailMessageRepository>();
 
@@ -408,32 +433,50 @@ public sealed class EmailDispatcherTests
                 ? batches.Dequeue()
                 : Array.Empty<ClaimedEmail>());
 
-        repoMock
+        var markSentSetup = repoMock
             .Setup(r => r.MarkSentAsync(
                 It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
-                It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+                It.IsAny<CancellationToken>()));
+        if (markSentCounter is not null)
+            markSentSetup.Callback(() => markSentCounter.Increment());
+        markSentSetup.ReturnsAsync(1);
 
-        repoMock
+        var markFailedSetup = repoMock
             .Setup(r => r.MarkFailedAsync(
                 It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<bool>(), It.IsAny<DateTimeOffset?>(),
-                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()));
+        if (markFailedCounter is not null || failedCalls is not null)
+        {
+            markFailedSetup.Callback<
+                Guid, string, string, bool, DateTimeOffset?, DateTimeOffset, CancellationToken>(
+                (id, _, error, isFinal, next, _, _) =>
+                {
+                    failedCalls?.Add(new MarkFailedCapture(id, error, isFinal, next));
+                    markFailedCounter?.Increment();
+                });
+        }
+        markFailedSetup.ReturnsAsync(1);
 
         return repoMock;
     }
 
-    private static Mock<IEmailSendSession> CreateSessionMock()
+    private static Mock<IEmailSendSession> CreateSessionMock(
+        AsyncCounter? sendCounter = null)
     {
         var sessionMock = new Mock<IEmailSendSession>();
-        sessionMock
+
+        var sendSetup = sessionMock
             .Setup(s => s.SendAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()));
+        if (sendCounter is not null)
+            sendSetup.Callback(() => sendCounter.Increment());
+        sendSetup.Returns(Task.CompletedTask);
+
         sessionMock
             .Setup(s => s.DisposeAsync())
             .Returns(ValueTask.CompletedTask);
+
         return sessionMock;
     }
 
@@ -445,30 +488,6 @@ public sealed class EmailDispatcherTests
             .Setup(s => s.OpenSessionAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(sessionMock.Object);
         return senderMock;
-    }
-
-    private static List<MarkFailedCapture> CaptureFailedCalls(
-        Mock<IEmailMessageRepository> repoMock)
-    {
-        var calls = new List<MarkFailedCapture>();
-        var sync = new object();
-
-        repoMock
-            .Setup(r => r.MarkFailedAsync(
-                It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<bool>(), It.IsAny<DateTimeOffset?>(),
-                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .Callback<Guid, string, string, bool, DateTimeOffset?, DateTimeOffset, CancellationToken>(
-                (id, _, error, isFinal, next, _, _) =>
-                {
-                    lock (sync)
-                    {
-                        calls.Add(new MarkFailedCapture(id, error, isFinal, next));
-                    }
-                })
-            .Returns(Task.CompletedTask);
-
-        return calls;
     }
 
     private static EmailDispatcher CreateDispatcher(
@@ -485,12 +504,21 @@ public sealed class EmailDispatcherTests
             clockMock.Object);
 
         return new EmailDispatcher(
-            repoMock.Object,
+            CreateScopeFactory(repoMock),
             senderMock.Object,
             retryPolicy,
             MockHelper.MockOptions(workerOptions ?? DefaultWorkerOptions),
             clockMock.Object,
             NullLogger<EmailDispatcher>.Instance);
+    }
+
+    private static Queue<IReadOnlyList<ClaimedEmail>> QueueOf(
+        params ClaimedEmail[][] batches)
+    {
+        var queue = new Queue<IReadOnlyList<ClaimedEmail>>();
+        foreach (var batch in batches)
+            queue.Enqueue(batch);
+        return queue;
     }
 
     private static ClaimedEmail CreateEmail(
@@ -503,6 +531,25 @@ public sealed class EmailDispatcherTests
         string Error,
         bool IsFinal,
         DateTimeOffset? NextAttemptAt);
+
+    /// <summary>
+    /// Потокобезопасный счётчик с awaitable-сигналом о достижении target.
+    /// Позволяет тестам ждать ровно нужное событие, а не поллить по таймеру.
+    /// </summary>
+    private sealed class AsyncCounter(int target)
+    {
+        private readonly TaskCompletionSource _tcs =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _count;
+
+        public Task WaitAsync() => _tcs.Task;
+
+        public void Increment()
+        {
+            if (Interlocked.Increment(ref _count) >= target)
+                _tcs.TrySetResult();
+        }
+    }
 
     #endregion
 }

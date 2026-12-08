@@ -3,6 +3,7 @@ using Emails.Sender.Worker.Application.Services;
 using Emails.Sender.Worker.Configuration;
 using Emails.Sender.Worker.Contracts;
 using Emails.Sender.Worker.Domain.Repositories;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace Emails.Sender.Worker;
 
 public sealed class EmailDispatcher(
-    IEmailMessageRepository repository,
+    IServiceScopeFactory scopeFactory,
     IEmailSenderService senderService,
     RetryPolicy retryPolicy,
     IOptions<WorkerOptions> options,
@@ -41,6 +42,9 @@ public sealed class EmailDispatcher(
     {
         for (var i = 0; i < _o.MaxBatchesPerCycle && !ct.IsCancellationRequested; i++)
         {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IEmailMessageRepository>();
+
             var lease = TimeSpan.FromMinutes(_o.LeaseDurationMinutes);
             var batch = await repository.ClaimBatchAsync(
                 _o.BatchSize, _workerId, lease, clock.GetUtcNow(), ct);
@@ -48,14 +52,14 @@ public sealed class EmailDispatcher(
             if (batch.Count == 0)
                 return;
 
-            await ProcessBatchAsync(batch, ct);
+            await ProcessBatchAsync(repository, batch, ct);
 
             if (batch.Count < _o.BatchSize)
                 return;  // хвост — больше нечего брать
         }
     }
 
-    private async Task ProcessBatchAsync(IReadOnlyList<ClaimedEmail> batch, CancellationToken ct)
+    private async Task ProcessBatchAsync(IEmailMessageRepository repository, IReadOnlyList<ClaimedEmail> batch, CancellationToken ct)
     {
         IEmailSendSession? session = null;
         try
@@ -65,7 +69,7 @@ public sealed class EmailDispatcher(
             foreach (var msg in batch)
             {
                 if (ct.IsCancellationRequested) break;
-                await SendOneAsync(session, msg, ct);
+                await SendOneAsync(repository, session, msg, ct);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -73,7 +77,7 @@ public sealed class EmailDispatcher(
             // Не удалось открыть сессию — все письма батча уйдут в retry с backoff
             logger.LogError(ex, "SMTP session failed, batch of {Count} requeued", batch.Count);
             foreach (var msg in batch)
-                await SafeMarkFailedAsync(msg.Id, ex.Message, msg.AttemptsMade, ct);
+                await SafeMarkFailedAsync(repository, msg.Id, ex.Message, msg.AttemptsMade, ct);
         }
         finally
         {
@@ -81,13 +85,13 @@ public sealed class EmailDispatcher(
         }
     }
 
-    private async Task SendOneAsync(IEmailSendSession session, ClaimedEmail msg, CancellationToken ct)
+    private async Task SendOneAsync(IEmailMessageRepository repository, IEmailSendSession session, ClaimedEmail msg, CancellationToken ct)
     {
         try
         {
             await session.SendAsync(msg.Recipient, msg.Body, ct);
 
-            var updated = await TryMarkSentAsync(msg.Id, ct);
+            var updated = await TryMarkSentAsync(repository, msg.Id, ct);
             if (!updated)
                 logger.LogWarning(
                     "Sent but failed to persist status (lease stolen?), id={Id} recipient={Recipient}",
@@ -99,11 +103,11 @@ public sealed class EmailDispatcher(
                 "Send failed, id={Id}, attempt={Attempt}/{Max}",
                 msg.Id, msg.AttemptsMade, retryPolicy.MaxAttempts);
 
-            await SafeMarkFailedAsync(msg.Id, ex.Message, msg.AttemptsMade, ct);
+            await SafeMarkFailedAsync(repository, msg.Id, ex.Message, msg.AttemptsMade, ct);
         }
     }
 
-    private async Task SafeMarkFailedAsync(Guid id, string error, int attemptsMade, CancellationToken ct)
+    private async Task SafeMarkFailedAsync(IEmailMessageRepository repository, Guid id, string error, int attemptsMade, CancellationToken ct)
     {
         var nextAttempt = retryPolicy.ComputeNextAttempt(attemptsMade, retryPolicy.MaxAttempts);
         var isFinal = nextAttempt is null;
@@ -119,14 +123,18 @@ public sealed class EmailDispatcher(
         }
     }
 
-    private async Task<bool> TryMarkSentAsync(Guid id, CancellationToken ct)
+    private async Task<bool> TryMarkSentAsync(IEmailMessageRepository repository, Guid id, CancellationToken ct)
     {
         try
         {
-            // Метод репозитория возвращает int, но в интерфейсе мы его спрямили.
-            // Для сигнала «строка не обновлена» достаточно исключения/лога репозитория.
-            // Если нужна строгая проверка — поменяйте сигнатуру MarkSentAsync на Task<int>.
-            await repository.MarkSentAsync(id, _workerId, clock.GetUtcNow(), ct);
+            var rows = await repository.MarkSentAsync(id, _workerId, clock.GetUtcNow(), ct);
+
+            if (rows == 0)
+            {
+                logger.LogWarning("Sent but lease stolen, duplicate may have been sent, id={Id}", id);
+                return false;
+            }
+
             return true;
         }
         catch (Exception ex)

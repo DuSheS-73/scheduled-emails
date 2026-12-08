@@ -40,7 +40,16 @@ public sealed class EmailMessageRepository(EmailSenderDbContext db) : IEmailMess
         .ToListAsync(ct);
     }
 
-    public Task MarkFailedAsync(Guid id, string workerId, string error, bool isFinal, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken ct)
+    public Task<int> MarkSentAsync(Guid id, string workerId, DateTimeOffset now, CancellationToken ct)
+    {
+        return db.Database.ExecuteSqlAsync($"""
+            UPDATE email_messages
+               SET status = 2, locked_by = NULL, locked_until = NULL, updated_at = {now}
+             WHERE id = {id} AND locked_by = {workerId} AND status = 1
+        """, ct);
+    }
+
+    public Task<int> MarkFailedAsync(Guid id, string workerId, string error, bool isFinal, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken ct)
     {
         return db.Database.ExecuteSqlAsync($"""
             UPDATE email_messages
@@ -50,15 +59,6 @@ public sealed class EmailMessageRepository(EmailSenderDbContext db) : IEmailMess
                    next_attempt_at = {nextAttemptAt ?? (object)DBNull.Value},
                    last_error      = {error},
                    updated_at      = {now}
-             WHERE id = {id} AND locked_by = {workerId} AND status = 1
-        """, ct);
-    }
-
-    public Task MarkSentAsync(Guid id, string workerId, DateTimeOffset now, CancellationToken ct)
-    {
-        return db.Database.ExecuteSqlAsync($"""
-            UPDATE email_messages
-               SET status = 2, locked_by = NULL, locked_until = NULL, updated_at = {now}
              WHERE id = {id} AND locked_by = {workerId} AND status = 1
         """, ct);
     }
