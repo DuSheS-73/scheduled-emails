@@ -1,5 +1,6 @@
 ﻿using Domain.Helpers;
 using Emails.Write.Api.Domain.Entities;
+using Emails.Write.Api.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -44,7 +45,7 @@ public sealed class EmailMessageConfiguration : IEntityTypeConfiguration<EmailMe
 
         builder.HasIndex(x => x.NextAttemptAt)
             .HasDatabaseName("ix_email_messages_ready")
-            .HasFilter("status IN (0, 1)");
+            .HasFilter($"status IN ({(short)EmailMessageStatus.Pending}, {(short)EmailMessageStatus.Sending})");
 
         builder.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_email_messages_created_at");
     }
