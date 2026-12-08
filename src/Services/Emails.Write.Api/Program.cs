@@ -32,10 +32,10 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
-builder.Services.AddDbContext<EmailWriteDbContext>(opt =>
-    opt.UseNpgsql(
-        builder.Configuration.GetConnectionString("Postgres"),
-        npgsql => npgsql.EnableRetryOnFailure(3)));
+var cs = builder.Configuration.GetConnectionString("Postgres")
+    ?? throw new InvalidOperationException("ConnectionStrings: Postgres is missing");
+
+builder.Services.AddDbContext<EmailWriteDbContext>(opt => opt.UseNpgsql(cs, npgsql => npgsql.EnableRetryOnFailure(3)));
 
 builder.Services.AddScoped<IEmailMessageRepository, EmailMessageRepository>();
 builder.Services.AddScoped<ScheduleEmailHandler>();

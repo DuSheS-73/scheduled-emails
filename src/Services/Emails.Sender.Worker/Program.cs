@@ -16,13 +16,27 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddSingleton(TimeProvider.System);
 
-builder.Services.AddDbContext<EmailSenderDbContext>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("Postgres"),
-        n => n.EnableRetryOnFailure(3)));
+var cs = builder.Configuration.GetConnectionString("Postgres")
+    ?? throw new InvalidOperationException("ConnectionStrings: Postgres is missing");
 
-builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
-builder.Services.Configure<WorkerOptions>(builder.Configuration.GetSection("Worker"));
-builder.Services.Configure<RetryPolicyOptions>(builder.Configuration.GetSection("RetryPolicy"));
+builder.Services.AddDbContext<EmailSenderDbContext>(o => o.UseNpgsql(cs, n => n.EnableRetryOnFailure(3)));
+
+builder.Services.AddOptions<WorkerOptions>()
+    .Bind(builder.Configuration.GetSection("Worker"))
+    .Validate(o => o.BatchSize is > 0 and <= 1000, "WorkerOptions: BatchSize must be 1..1000")
+    .Validate(o => o.PollIntervalSeconds > 0, "WorkerOptions: PollIntervalSeconds must be > 0")
+    .ValidateOnStart();
+
+builder.Services.AddOptions<SmtpOptions>()
+    .Bind(builder.Configuration.GetSection("Smtp"))
+    .Validate(o => !string.IsNullOrWhiteSpace(o.Host), "SmtpOptions: Host required")
+    .Validate(o => o.TimeoutSeconds > 0, "SmtpOptions: TimeoutSeconds must be > 0")
+    .ValidateOnStart();
+
+builder.Services.AddOptions<RetryPolicyOptions>()
+    .Bind(builder.Configuration.GetSection("RetryPolicy"))
+    .Validate(o => o.MaxAttempts > 0, "RetryPolicyOptions: MaxAttempts must be > 0")
+    .ValidateOnStart();
 
 builder.Services.AddScoped<IEmailMessageRepository, EmailMessageRepository>();
 builder.Services.AddSingleton<IEmailSenderService, SmtpEmailSenderService>();
