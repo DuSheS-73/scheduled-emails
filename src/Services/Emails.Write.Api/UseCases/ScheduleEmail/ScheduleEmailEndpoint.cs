@@ -25,7 +25,8 @@ public static class ScheduleEmailEndpoint
         .AllowAnonymous()
         .WithName("ScheduleEmail")
         .Produces<ScheduleEmailResponse>(StatusCodes.Status201Created)
-        .ProducesProblem(StatusCodes.Status400BadRequest);
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .RequireRateLimiting("per-user");
 
         return app;
     }
