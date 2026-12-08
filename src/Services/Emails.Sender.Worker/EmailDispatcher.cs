@@ -45,7 +45,8 @@ public sealed class EmailDispatcher(
             var batch = await repository.ClaimBatchAsync(
                 _o.BatchSize, _workerId, lease, clock.GetUtcNow(), ct);
 
-            if (batch.Count == 0) return;
+            if (batch.Count == 0)
+                return;
 
             await ProcessBatchAsync(batch, ct);
 
