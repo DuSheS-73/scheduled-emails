@@ -1,5 +1,6 @@
 ﻿
 using Emails.Sender.Worker;
+using Emails.Sender.Worker.Application.Policies;
 using Emails.Sender.Worker.Application.Services;
 using Emails.Sender.Worker.Configuration;
 using Emails.Sender.Worker.Domain.Repositories;
@@ -25,6 +26,8 @@ builder.Services.Configure<RetryPolicyOptions>(builder.Configuration.GetSection(
 
 builder.Services.AddScoped<IEmailMessageRepository, EmailMessageRepository>();
 builder.Services.AddSingleton<IEmailSenderService, SmtpEmailSenderService>();
+
+builder.Services.AddSingleton<RetryPolicy>();
 
 builder.Services.AddHostedService<EmailDispatcher>();
 
