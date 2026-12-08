@@ -1,134 +1,145 @@
-﻿//using System;
-//using System.Collections.Generic;
-//using System.Text;
+﻿using Emails.Sender.Worker.Application.Policies;
+using Emails.Sender.Worker.Configuration;
+using Moq;
+using UnitTests.Helpers;
 
-//namespace Emails.Sender.Worker.UnitTests.Application.Policies;
+namespace Emails.Sender.Worker.UnitTests.Application.Policies;
 
-//public sealed class RetryPolicyTests
-//{
-//    private static readonly DateTimeOffset Now =
-//        new(2024, 1, 1, 12, 0, 0, TimeSpan.Zero);
+public sealed class RetryPolicyTests
+{
+    private static readonly DateTimeOffset Now = new(2024, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-//    private static RetryPolicy Create(
-//        int maxAttempts = 5,
-//        int backoffBaseSeconds = 60,
-//        int backoffMaxMinutes = 60)
-//    {
-//        var clock = new FixedTimeProvider(Now);
+    private static (RetryPolicy policy, Mock<TimeProvider> clock) Create(
+        int maxAttempts = 5,
+        int backoffBaseSeconds = 60,
+        int backoffMaxMinutes = 60,
+        DateTimeOffset? now = null)
+    {
+        var clockMock = new Mock<TimeProvider>();
+        clockMock.Setup(c => c.GetUtcNow()).Returns(now ?? Now);
 
-//        return new RetryPolicy(
-//            Options.Create(new RetryPolicyOptions
-//            {
-//                MaxAttempts = maxAttempts,
-//                BackoffBaseSeconds = backoffBaseSeconds,
-//                BackoffMaxMinutes = backoffMaxMinutes
-//            }),
-//            clock);
-//    }
+        var policy = new RetryPolicy(
+            MockHelper.MockOptions(new RetryPolicyOptions
+            {
+                MaxAttempts = maxAttempts,
+                BackoffBaseSeconds = backoffBaseSeconds,
+                BackoffMaxMinutes = backoffMaxMinutes
+            }),
+            clockMock.Object);
 
-//    [Fact]
-//    public void MaxAttempts_ReturnsConfiguredValue()
-//    {
-//        var policy = Create(maxAttempts: 7);
+        return (policy, clockMock);
+    }
 
-//        Assert.Equal(7, policy.MaxAttempts);
-//    }
+    [Fact]
+    public void MaxAttempts_ReturnsConfiguredValue()
+    {
+        // Arrange
+        var (policy, _) = Create(maxAttempts: 7);
 
-//    [Theory]
-//    [InlineData(5, 5)]
-//    [InlineData(6, 5)]
-//    [InlineData(0, 0)]
-//    public void ComputeNextAttempt_WhenAttemptsExhausted_ReturnsNull(
-//        int attemptsMade,
-//        int maxAttempts)
-//    {
-//        var policy = Create(maxAttempts);
+        // Assert
+        Assert.Equal(7, policy.MaxAttempts);
+    }
 
-//        var nextAttempt = policy.ComputeNextAttempt(attemptsMade, maxAttempts);
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(6, 5)]
+    [InlineData(0, 0)]
+    public void ComputeNextAttempt_WhenAttemptsExhausted_ReturnsNull(
+        int attemptsMade,
+        int maxAttempts)
+    {
+        // Arrange
+        var (policy, _) = Create(maxAttempts: maxAttempts);
 
-//        Assert.Null(nextAttempt);
-//    }
+        // Act
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade, maxAttempts);
 
-//    [Fact]
-//    public void ComputeNextAttempt_WhenAttemptsRemain_ReturnsTimeAfterNow()
-//    {
-//        var policy = Create(maxAttempts: 5);
+        // Assert
+        Assert.Null(nextAttempt);
+    }
 
-//        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
+    [Fact]
+    public void ComputeNextAttempt_WhenAttemptsRemain_ReturnsTimeAfterNow()
+    {
+        // Arrange
+        var (policy, _) = Create();
 
-//        Assert.NotNull(nextAttempt);
-//        Assert.True(nextAttempt.Value > Now);
-//    }
+        // Act
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
 
-//    [Fact]
-//    public void ComputeNextAttempt_FirstAttempt_UsesBaseDelayWithJitter()
-//    {
-//        var policy = Create(maxAttempts: 5, backoffBaseSeconds: 60);
+        // Assert
+        Assert.NotNull(nextAttempt);
+        Assert.True(nextAttempt.Value > Now);
+    }
 
-//        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
+    [Fact]
+    public void ComputeNextAttempt_FirstAttempt_UsesBaseDelayWithJitter()
+    {
+        // Arrange
+        var (policy, _) = Create(maxAttempts: 5, backoffBaseSeconds: 60);
 
-//        Assert.NotNull(nextAttempt);
+        // Act
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
 
-//        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        // Assert
+        Assert.NotNull(nextAttempt);
 
-//        // 60 sec * jitter [0.8; 1.2)
-//        Assert.InRange(seconds, 48d, 72.0001d);
-//    }
+        // 60 sec * jitter [0.8; 1.2)
+        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        Assert.InRange(seconds, 48d, 72.0001d);
+    }
 
-//    [Fact]
-//    public void ComputeNextAttempt_SecondAttempt_AppliesExponentialBackoff()
-//    {
-//        var policy = Create(maxAttempts: 5, backoffBaseSeconds: 60);
+    [Fact]
+    public void ComputeNextAttempt_SecondAttempt_AppliesExponentialBackoff()
+    {
+        // Arrange
+        var (policy, _) = Create(maxAttempts: 5, backoffBaseSeconds: 60);
 
-//        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 2, maxAttempts: 5);
+        // Act
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 2, maxAttempts: 5);
 
-//        Assert.NotNull(nextAttempt);
+        // Assert
+        Assert.NotNull(nextAttempt);
 
-//        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        // 120 sec * jitter [0.8; 1.2)
+        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        Assert.InRange(seconds, 96d, 144.0001d);
+    }
 
-//        // 120 sec * jitter [0.8; 1.2)
-//        Assert.InRange(seconds, 96d, 144.0001d);
-//    }
+    [Fact]
+    public void ComputeNextAttempt_CapsDelayByBackoffMaxMinutes()
+    {
+        // Arrange
+        var (policy, _) = Create(
+            maxAttempts: 20,
+            backoffBaseSeconds: 60,
+            backoffMaxMinutes: 5);
 
-//    [Fact]
-//    public void ComputeNextAttempt_CapsDelayByBackoffMaxMinutes()
-//    {
-//        var policy = Create(
-//            maxAttempts: 20,
-//            backoffBaseSeconds: 60,
-//            backoffMaxMinutes: 5);
+        // Act
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 10, maxAttempts: 20);
 
-//        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 10, maxAttempts: 20);
+        // Assert
+        Assert.NotNull(nextAttempt);
 
-//        Assert.NotNull(nextAttempt);
+        // max = 5 min = 300 sec, jitter [0.8; 1.2)
+        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+        Assert.InRange(seconds, 240d, 360.0001d);
+    }
 
-//        var seconds = (nextAttempt.Value - Now).TotalSeconds;
+    [Fact]
+    public void ComputeNextAttempt_UsesTimeProviderClock()
+    {
+        // Arrange
+        var customNow = new DateTimeOffset(2030, 5, 10, 8, 30, 0, TimeSpan.Zero);
+        var (policy, clockMock) = Create(now: customNow);
 
-//        // max = 5 min = 300 sec, jitter [0.8; 1.2)
-//        Assert.InRange(seconds, 240d, 360.0001d);
-//    }
+        // Act
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
 
-//    [Fact]
-//    public void ComputeNextAttempt_UsesTimeProviderClock()
-//    {
-//        var customNow = new DateTimeOffset(2030, 5, 10, 8, 30, 0, TimeSpan.Zero);
-//        var clock = new FixedTimeProvider(customNow);
-//        var policy = new RetryPolicy(
-//            Options.Create(new RetryPolicyOptions
-//            {
-//                MaxAttempts = 5,
-//                BackoffBaseSeconds = 60,
-//                BackoffMaxMinutes = 60
-//            }),
-//            clock);
-
-//        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
-
-//        Assert.NotNull(nextAttempt);
-//        Assert.True(nextAttempt.Value > customNow);
-//        Assert.InRange(
-//            (nextAttempt.Value - customNow).TotalSeconds,
-//            48d,
-//            72.0001d);
-//    }
-//}
+        // Assert
+        Assert.NotNull(nextAttempt);
+        Assert.True(nextAttempt.Value > customNow);
+        Assert.InRange((nextAttempt.Value - customNow).TotalSeconds, 48d, 72.0001d);
+        clockMock.Verify(c => c.GetUtcNow(), Times.AtLeastOnce);
+    }
+}
