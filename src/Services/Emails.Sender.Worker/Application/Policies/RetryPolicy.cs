@@ -9,11 +9,14 @@ public sealed class RetryPolicy(IOptions<RetryPolicyOptions> options, TimeProvid
 
     /// attemptsMade — сколько попыток уже сделано (1-based, включая только что провалившуюся).
     /// Возвращает null, если попытки исчерпаны.
-    public DateTimeOffset? ComputeNextAttempt(int attemptsMade, int maxAttempts)
+    public DateTimeOffset? ComputeNextAttempt(int attemptsMade)
     {
-        if (attemptsMade >= maxAttempts) return null;
+        if (attemptsMade >= MaxAttempts)
+            return null;
 
-        var exp = Math.Min(options.Value.BackoffBaseSeconds * Math.Pow(2, attemptsMade - 1), TimeSpan.FromMinutes(options.Value.BackoffMaxMinutes).TotalSeconds);
+        var exp = Math.Min(
+            options.Value.BackoffBaseSeconds * Math.Pow(2, attemptsMade - 1),
+            TimeSpan.FromMinutes(options.Value.BackoffMaxMinutes).TotalSeconds);
 
         // jitter ±20% — разрывает «толпу» одновременных retry
         var jitterFactor = 0.8 + Random.Shared.NextDouble() * 0.4;

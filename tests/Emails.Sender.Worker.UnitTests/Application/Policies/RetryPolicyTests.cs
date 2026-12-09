@@ -52,7 +52,7 @@ public sealed class RetryPolicyTests
         var (policy, _) = Create(maxAttempts: maxAttempts);
 
         // Act
-        var nextAttempt = policy.ComputeNextAttempt(attemptsMade, maxAttempts);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade);
 
         // Assert
         Assert.Null(nextAttempt);
@@ -65,7 +65,7 @@ public sealed class RetryPolicyTests
         var (policy, _) = Create();
 
         // Act
-        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1);
 
         // Assert
         Assert.NotNull(nextAttempt);
@@ -79,7 +79,7 @@ public sealed class RetryPolicyTests
         var (policy, _) = Create(maxAttempts: 5, backoffBaseSeconds: 60);
 
         // Act
-        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1);
 
         // Assert
         Assert.NotNull(nextAttempt);
@@ -96,7 +96,7 @@ public sealed class RetryPolicyTests
         var (policy, _) = Create(maxAttempts: 5, backoffBaseSeconds: 60);
 
         // Act
-        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 2, maxAttempts: 5);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 2);
 
         // Assert
         Assert.NotNull(nextAttempt);
@@ -116,7 +116,7 @@ public sealed class RetryPolicyTests
             backoffMaxMinutes: 5);
 
         // Act
-        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 10, maxAttempts: 20);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 10);
 
         // Assert
         Assert.NotNull(nextAttempt);
@@ -134,7 +134,7 @@ public sealed class RetryPolicyTests
         var (policy, clockMock) = Create(now: customNow);
 
         // Act
-        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1, maxAttempts: 5);
+        var nextAttempt = policy.ComputeNextAttempt(attemptsMade: 1);
 
         // Assert
         Assert.NotNull(nextAttempt);

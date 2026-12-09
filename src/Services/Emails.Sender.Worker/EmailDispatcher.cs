@@ -109,7 +109,9 @@ public sealed class EmailDispatcher(
 
     private async Task SafeMarkFailedAsync(IEmailMessageRepository repository, Guid id, string error, int attemptsMade, CancellationToken ct)
     {
-        var nextAttempt = retryPolicy.ComputeNextAttempt(attemptsMade, retryPolicy.MaxAttempts);
+        if (ct.IsCancellationRequested) return;
+
+        var nextAttempt = retryPolicy.ComputeNextAttempt(attemptsMade);
         var isFinal = nextAttempt is null;
 
         try
