@@ -1,0 +1,9 @@
+﻿namespace Emails.Sender.Worker.Configuration;
+
+public sealed class WorkerOptions
+{
+    public int BatchSize { get; init; } = 20;
+    public int MaxBatchesPerCycle { get; init; } = 10;
+    public int PollIntervalSeconds { get; init; } = 60;
+    public int LeaseDurationMinutes { get; init; } = 5;
+}

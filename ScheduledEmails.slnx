@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Application/Application.csproj" Id="d8bf0393-9d7d-4aaa-aa3f-3dcd9b6640a8" />
+    <Project Path="src/BuildingBlocks/Domain/Domain.csproj" Id="0220835c-5fe5-4396-8620-42408475adf9" />
+    <Project Path="src/BuildingBlocks/Infrastructure/Infrastructure.csproj" Id="2ca9fbf5-a893-41b7-88c3-896d4b4dfa33" />
+    <Project Path="src/BuildingBlocks/UnitTests/UnitTests.csproj" Id="7a6d7290-eeab-41b7-898e-f163a91b1000" />
+    <Project Path="src/BuildingBlocks/WebApi/WebApi.csproj" Id="ec07ea84-8bd0-4fe0-91eb-f3fd3497cc91" />
+  </Folder>
+  <Folder Name="/src/Services/">
+    <Project Path="src/Services/Emails.Sender.Worker/Emails.Sender.Worker.csproj" Id="c114f7a3-e26d-451d-8a4d-8146b3fffc00" />
+    <Project Path="src/Services/Emails.Write.Api/Emails.Write.Api.csproj" Id="7cdff796-477f-4b6f-9162-8527aa014136" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Emails.Sender.Worker.UnitTests/Emails.Sender.Worker.UnitTests.csproj" Id="250c877f-f810-4698-ae44-8427635beb94" />
+    <Project Path="tests/Emails.Write.Api.UnitTests/Emails.Write.Api.UnitTests.csproj" Id="7b875c8f-6cee-4b08-b80a-8f73411fe3a5" />
+    <Project Path="tests/WebApi.UnitTests/WebApi.UnitTests.csproj" Id="a46cc373-51e0-47a5-9bd0-96705fc4d0a7" />
+  </Folder>
+</Solution>
