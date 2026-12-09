@@ -1,5 +1,4 @@
 ﻿using Domain.Exceptions;
-using Domain.Helpers;
 using Domain.ValueObjects;
 
 namespace Emails.Write.Api.Domain.ValueObjects;
@@ -17,8 +16,8 @@ public sealed record EmailBody : BaseValueObject
 
         var trimmed = raw.Trim();
 
-        if (trimmed.Length > DomainConstValues.EMAIL_BODY_MAX_LENGTH)
-            throw new DomainException($"Body must be at most {DomainConstValues.EMAIL_BODY_MAX_LENGTH} characters.");
+        if (trimmed.Length > EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH)
+            throw new DomainException($"Body must be at most {EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH} characters.");
 
         return new EmailBody(trimmed);
     }

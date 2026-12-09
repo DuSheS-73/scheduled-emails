@@ -1,6 +1,5 @@
 ﻿using Domain.Entities;
 using Domain.Exceptions;
-using Domain.Helpers;
 using Emails.Write.Api.Domain.Enums;
 using Emails.Write.Api.Domain.ValueObjects;
 
@@ -31,8 +30,8 @@ public sealed class EmailMessage : BaseEntity
         if (scheduledAt <= now)
             throw new DomainException("ScheduledAt must be in the future.");
 
-        if (scheduledAt > now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS))
-            throw new DomainException($"ScheduledAt cannot be more than {DomainConstValues.EMAIL_MAX_FUTURE_DAYS} days ahead.");
+        if (scheduledAt > now.AddDays(EmailsWriteApiDomainConstValues.EMAIL_MAX_FUTURE_DAYS))
+            throw new DomainException($"ScheduledAt cannot be more than {EmailsWriteApiDomainConstValues.EMAIL_MAX_FUTURE_DAYS} days ahead.");
 
         return new EmailMessage
         {

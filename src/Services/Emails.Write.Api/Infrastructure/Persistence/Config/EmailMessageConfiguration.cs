@@ -1,4 +1,4 @@
-﻿using Domain.Helpers;
+﻿using Emails.Write.Api.Domain;
 using Emails.Write.Api.Domain.Entities;
 using Emails.Write.Api.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +31,7 @@ public sealed class EmailMessageConfiguration : IEntityTypeConfiguration<EmailMe
         {
             recipientBuilder.Property(p => p.Value)
                 .HasColumnName("recipient")
-                .HasMaxLength(DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
+                .HasMaxLength(EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
                 .IsRequired();
         });
 
@@ -39,7 +39,7 @@ public sealed class EmailMessageConfiguration : IEntityTypeConfiguration<EmailMe
         {
             bodyBuilder.Property(p => p.Value)
                 .HasColumnName("body")
-                .HasMaxLength(DomainConstValues.EMAIL_BODY_MAX_LENGTH)
+                .HasMaxLength(EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH)
                 .IsRequired();
         });
 

@@ -1,5 +1,5 @@
 ﻿using Domain.Exceptions;
-using Domain.Helpers;
+using Emails.Write.Api.Domain;
 using Emails.Write.Api.Domain.Entities;
 using Emails.Write.Api.Domain.Enums;
 using Emails.Write.Api.Domain.Repositories;
@@ -180,7 +180,7 @@ public sealed class ScheduleEmailHandlerTests
         var command = new ScheduleEmailCommand(
             "user@example.com",
             "Hello",
-            Now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS + 1));
+            Now.AddDays(EmailsWriteApiDomainConstValues.EMAIL_MAX_FUTURE_DAYS + 1));
 
         // Act + Assert
         await Assert.ThrowsAsync<DomainException>(() =>

@@ -1,5 +1,4 @@
 ﻿using Domain.Exceptions;
-using Domain.Helpers;
 using Domain.ValueObjects;
 
 namespace Emails.Write.Api.Domain.ValueObjects;
@@ -17,12 +16,13 @@ public sealed record EmailAddress : BaseValueObject
 
         var trimmed = raw.Trim();
 
-        if (trimmed.Length > DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
-            throw new DomainException($"Recipient email must be at most {DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH} characters.");
+        if (trimmed.Length > EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_MAX_LENGTH)
+            throw new DomainException($"Recipient email must be at most {EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_MAX_LENGTH} characters.");
 
-        if (!DomainConstValues.EMAIL_ADDRESS_PATTERN.IsMatch(trimmed))
+        if (!EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_PATTERN.IsMatch(trimmed))
             throw new DomainException("Recipient email has invalid format.");
 
+        // by design, most providers case-insensitive
         return new EmailAddress(trimmed.ToLowerInvariant());
     }
 

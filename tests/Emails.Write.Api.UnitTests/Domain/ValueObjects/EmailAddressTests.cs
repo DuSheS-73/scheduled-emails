@@ -1,5 +1,5 @@
 ﻿using Domain.Exceptions;
-using Domain.Helpers;
+using Emails.Write.Api.Domain;
 using Emails.Write.Api.Domain.ValueObjects;
 
 namespace Emails.Write.Api.UnitTests.Domain.ValueObjects;
@@ -45,13 +45,13 @@ public sealed class EmailAddressTests
     public void Create_WhenTooLong_ShouldThrowDomainException()
     {
         // Arrange
-        var value = new string('a', DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH) + "@example.com";
+        var value = new string('a', EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_MAX_LENGTH) + "@example.com";
 
         // Act + Assert
         var ex = Assert.Throws<DomainException>(() => EmailAddress.Create(value));
 
         Assert.Equal(
-            $"Recipient email must be at most {DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH} characters.",
+            $"Recipient email must be at most {EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_MAX_LENGTH} characters.",
             ex.Message);
     }
 
@@ -60,7 +60,7 @@ public sealed class EmailAddressTests
     {
         // Arrange
         const string suffix = "@example.com";
-        var value = new string('a', DomainConstValues.EMAIL_ADDRESS_MAX_LENGTH - suffix.Length) + suffix;
+        var value = new string('a', EmailsWriteApiDomainConstValues.EMAIL_ADDRESS_MAX_LENGTH - suffix.Length) + suffix;
 
         // Act
         var email = EmailAddress.Create(value);

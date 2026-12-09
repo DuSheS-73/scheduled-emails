@@ -1,5 +1,5 @@
 ﻿using Domain.Exceptions;
-using Domain.Helpers;
+using Emails.Write.Api.Domain;
 using Emails.Write.Api.Domain.Entities;
 using Emails.Write.Api.Domain.Enums;
 using Emails.Write.Api.Domain.ValueObjects;
@@ -67,7 +67,7 @@ public sealed class EmailMessageTests
     public void CreateScheduled_WhenScheduledAtIsTooFarInFuture_ShouldThrowDomainException()
     {
         // Arrange
-        var scheduledAt = Now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS + 1);
+        var scheduledAt = Now.AddDays(EmailsWriteApiDomainConstValues.EMAIL_MAX_FUTURE_DAYS + 1);
 
         // Act
         var ex = Assert.Throws<DomainException>(() =>
@@ -75,7 +75,7 @@ public sealed class EmailMessageTests
 
         // Assert
         Assert.Equal(
-            $"ScheduledAt cannot be more than {DomainConstValues.EMAIL_MAX_FUTURE_DAYS} days ahead.",
+            $"ScheduledAt cannot be more than {EmailsWriteApiDomainConstValues.EMAIL_MAX_FUTURE_DAYS} days ahead.",
             ex.Message);
     }
 
@@ -83,7 +83,7 @@ public sealed class EmailMessageTests
     public void CreateScheduled_WhenScheduledAtIsExactlyMaxFutureDays_ShouldNotThrow()
     {
         // Arrange
-        var scheduledAt = Now.AddDays(DomainConstValues.EMAIL_MAX_FUTURE_DAYS);
+        var scheduledAt = Now.AddDays(EmailsWriteApiDomainConstValues.EMAIL_MAX_FUTURE_DAYS);
 
         // Act
         var message = EmailMessage.CreateScheduled(

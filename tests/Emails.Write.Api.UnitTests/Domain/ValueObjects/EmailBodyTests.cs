@@ -1,5 +1,5 @@
 ﻿using Domain.Exceptions;
-using Domain.Helpers;
+using Emails.Write.Api.Domain;
 using Emails.Write.Api.Domain.ValueObjects;
 
 namespace Emails.Write.Api.UnitTests.Domain.ValueObjects;
@@ -37,13 +37,13 @@ public sealed class EmailBodyTests
     public void Create_WhenBodyLongerThanMaxLength_ShouldThrowDomainException()
     {
         // Arrange
-        var value = new string('x', DomainConstValues.EMAIL_BODY_MAX_LENGTH + 1);
+        var value = new string('x', EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH + 1);
 
         // Act + Assert
         var ex = Assert.Throws<DomainException>(() => EmailBody.Create(value));
 
         Assert.Equal(
-            $"Body must be at most {DomainConstValues.EMAIL_BODY_MAX_LENGTH} characters.",
+            $"Body must be at most {EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH} characters.",
             ex.Message);
     }
 
@@ -51,12 +51,12 @@ public sealed class EmailBodyTests
     public void Create_WhenExactlyMaxLength_ShouldNotThrow()
     {
         // Arrange
-        var value = new string('x', DomainConstValues.EMAIL_BODY_MAX_LENGTH);
+        var value = new string('x', EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH);
 
         // Act
         var body = EmailBody.Create(value);
 
         // Assert
-        Assert.Equal(DomainConstValues.EMAIL_BODY_MAX_LENGTH, body.Value.Length);
+        Assert.Equal(EmailsWriteApiDomainConstValues.EMAIL_BODY_MAX_LENGTH, body.Value.Length);
     }
 }

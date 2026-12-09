@@ -9,6 +9,7 @@ public sealed class EmailMessageRepository(EmailSenderDbContext db) : IEmailMess
 {
     public async Task<IReadOnlyList<ClaimedEmail>> ClaimBatchAsync(int limit, string workerId, TimeSpan lease, DateTimeOffset now, CancellationToken ct)
     {
+        now = now.ToUniversalTime();
         var leaseUntil = now + lease;
 
         return await db.Database
@@ -42,6 +43,8 @@ public sealed class EmailMessageRepository(EmailSenderDbContext db) : IEmailMess
 
     public Task<int> MarkSentAsync(Guid id, string workerId, DateTimeOffset now, CancellationToken ct)
     {
+        now = now.ToUniversalTime();
+
         return db.Database.ExecuteSqlAsync($"""
             UPDATE email_messages
                SET status = 2, locked_by = NULL, locked_until = NULL, updated_at = {now}
@@ -51,6 +54,8 @@ public sealed class EmailMessageRepository(EmailSenderDbContext db) : IEmailMess
 
     public Task<int> MarkFailedAsync(Guid id, string workerId, string error, bool isFinal, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken ct)
     {
+        now = now.ToUniversalTime();
+
         return db.Database.ExecuteSqlAsync($"""
             UPDATE email_messages
                SET status          = {(isFinal ? 3 : 0)},
