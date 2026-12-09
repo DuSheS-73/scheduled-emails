@@ -1,10 +1,12 @@
 using Emails.Write.Api.Domain.Repositories;
-using Emails.Write.Api.ExceptionHandling;
 using Emails.Write.Api.Infrastructure.Persistence;
 using Emails.Write.Api.Infrastructure.Persistence.Repositories;
 using Emails.Write.Api.UseCases.ScheduleEmail;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using System.Threading.RateLimiting;
+using WebApi.ExceptionHandling;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,6 +42,14 @@ builder.Services.AddDbContext<EmailWriteDbContext>(opt => opt.UseNpgsql(cs, npgs
 builder.Services.AddScoped<IEmailMessageRepository, EmailMessageRepository>();
 builder.Services.AddScoped<ScheduleEmailHandler>();
 
+builder.Services.AddHealthChecks()
+    .AddNpgSql(connectionString: cs,
+        healthQuery: "SELECT 1;",
+        name: "postgres",
+        failureStatus: HealthStatus.Unhealthy,
+        tags: ["db", "ready"],
+        timeout: TimeSpan.FromSeconds(2));
+
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
@@ -54,6 +64,8 @@ app.UseExceptionHandler();
 app.MapOpenApi();
 
 app.MapScheduleEmailEndpoint();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.Run();
