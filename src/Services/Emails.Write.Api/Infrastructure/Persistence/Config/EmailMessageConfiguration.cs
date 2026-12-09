@@ -15,7 +15,7 @@ public sealed class EmailMessageConfiguration : IEntityTypeConfiguration<EmailMe
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ScheduledAt).HasColumnName("scheduled_at").IsRequired();
-        builder.Property(x => x.NextAttemptAt).HasColumnName("next_attempt_at").IsRequired();
+        builder.Property(x => x.NextAttemptAt).HasColumnName("next_attempt_at");
         builder.Property(x => x.Status).HasColumnName("status").HasConversion<short>().IsRequired();
         builder.Property(x => x.Attempts).HasColumnName("attempts").IsRequired();
         builder.Property(x => x.LastError).HasColumnName("last_error");

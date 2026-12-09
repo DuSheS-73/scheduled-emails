@@ -10,7 +10,7 @@ public sealed class EmailMessage : BaseEntity
     public EmailAddress Recipient { get; private set; } = default!;
     public EmailBody Body { get; private set; } = default!;
     public DateTimeOffset ScheduledAt { get; private set; }
-    public DateTimeOffset NextAttemptAt { get; private set; }
+    public DateTimeOffset? NextAttemptAt { get; private set; }
     public EmailMessageStatus Status { get; private set; }
     public int Attempts { get; private set; }
     public string? LastError { get; private set; }
