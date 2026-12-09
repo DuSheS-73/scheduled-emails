@@ -25,6 +25,8 @@ builder.Services.AddOptions<WorkerOptions>()
     .Bind(builder.Configuration.GetSection("Worker"))
     .Validate(o => o.BatchSize is > 0 and <= 1000, "WorkerOptions: BatchSize must be 1..1000")
     .Validate(o => o.PollIntervalSeconds > 0, "WorkerOptions: PollIntervalSeconds must be > 0")
+    .Validate(o => o.MaxBatchesPerCycle > 0, "WorkerOptions: MaxBatchesPerCycle must be > 0")
+    .Validate(o => o.LeaseDurationMinutes > 0, "WorkerOptions: LeaseDurationMinutes must be > 0")
     .ValidateOnStart();
 
 builder.Services.AddOptions<SmtpOptions>()
