@@ -1,8 +1,9 @@
 ﻿using Domain.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Emails.Write.Api.ExceptionHandling;
+namespace WebApi.ExceptionHandling;
 
 public sealed class DomainExceptionHandler : IExceptionHandler
 {
