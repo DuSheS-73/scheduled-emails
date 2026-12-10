@@ -288,3 +288,13 @@ __pycache__/
 *.btm.cs
 *.odx.cs
 *.xsd.cs
+
+# Docker
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+docker-compose.override.yml
+compose.override.yml

@@ -1,0 +1,145 @@
+version: '3.9'
+
+name: emails-scheduler
+
+networks:
+  emails-net:
+    driver: bridge
+
+x-app-env: &app-env
+  ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+  ASPNETCORE_URLS: http://+:8080
+  ConnectionStrings__Postgres: >-
+    Host=postgres;Port=5432;Database=${POSTGRES_DB:-emails};
+    Username=${POSTGRES_USER:-emails};Password=${POSTGRES_PASSWORD:-emails};
+    Include Error Detail=true
+  Observability__Elasticsearch__Uri: http://elasticsearch:9200
+  Observability__Prometheus__Enabled: "true"
+
+# --- SMTP: монтируется только в воркер ---
+x-smtp-env: &smtp-env
+  Smtp__Host:             ${SMTP_HOST:-mailhog}
+  Smtp__Port:             ${SMTP_PORT:-1025}
+  Smtp__UseStartTls:      ${SMTP_USE_STARTTLS:-false}
+  Smtp__Username:         ${SMTP_USERNAME:-}
+  Smtp__Password:         ${SMTP_PASSWORD:-}
+  Smtp__FromAddress:      ${SMTP_FROM_ADDRESS:-noreply@example.com}
+  Smtp__FromName:         ${SMTP_FROM_NAME:-Email Scheduler}
+  Smtp__DefaultSubject:   ${SMTP_DEFAULT_SUBJECT:-Scheduled notification}
+  Smtp__TimeoutSeconds:   ${SMTP_TIMEOUT_SECONDS:-30}
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  elasticsearch:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18.7-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-emails}
+      POSTGRES_USER: ${POSTGRES_USER:-emails}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-emails}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [emails-net]
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.security.http.ssl.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      bootstrap.memory_lock: "true"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [emails-net]
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.7
+    restart: unless-stopped
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      XPACK_SECURITY_ENABLED: "false"
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks: [emails-net]
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks: [emails-net]
+
+  # --- Локальный SMTP-сервер для отладки. В проде можно удалить. ---
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+    networks: [emails-net]
+
+  emails-write-api:
+    build:
+      context: ../..
+      dockerfile: src/Services/Emails.Write.Api/Dockerfile
+    restart: unless-stopped
+    environment: *app-env
+    depends_on: *app-depends
+    ports:
+      - "8080:8080"
+    networks: [emails-net]
+
+  emails-sender-worker:
+    build:
+      context: ../..
+      dockerfile: src/Services/Emails.Sender.Worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: [*app-env, *smtp-env]
+      Worker__PollIntervalSeconds: "10"
+      Smtp__Host: ${SMTP_HOST:-mailhog}    # явно оставлено для читаемости
+    depends_on:
+      <<: *app-depends
+      mailhog:
+        condition: service_started
+    networks: [emails-net]
+
+volumes:
+  postgres-data:
+  es-data:
+  prometheus-data:
